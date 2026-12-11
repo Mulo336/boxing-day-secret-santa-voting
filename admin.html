@@ -1,0 +1,403 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#10251d">
+<title>Secret Santa Admin</title>
+
+<style>
+*{box-sizing:border-box}
+body{
+  margin:0;
+  font-family:Arial,sans-serif;
+  background:#f2f5f3;
+  color:#17251e;
+}
+header{
+  background:#10251d;
+  color:white;
+  padding:25px 18px;
+  text-align:center;
+}
+header h1{margin:0 0 8px}
+header p{margin:0;color:#c9d8ce}
+main{max-width:950px;margin:25px auto;padding:15px}
+.card{
+  background:white;
+  padding:20px;
+  margin-bottom:18px;
+  border-radius:14px;
+  box-shadow:0 3px 14px #0000000c;
+}
+input{
+  width:100%;
+  padding:14px;
+  margin:10px 0;
+  border:1px solid #ccd5ce;
+  border-radius:8px;
+  font-size:16px;
+}
+button{
+  border:0;
+  border-radius:8px;
+  padding:13px 18px;
+  cursor:pointer;
+  font-size:15px;
+  font-weight:bold;
+}
+.primary{background:#176b43;color:white;width:100%}
+.secondary{background:#e7eee9;color:#173d2a}
+.danger{background:#a52c2c;color:white}
+.hidden{display:none}
+.message{margin-top:12px;color:#a52c2c}
+.stats{
+  display:grid;
+  grid-template-columns:repeat(3,1fr);
+  gap:12px;
+}
+.stat{
+  background:#edf4ef;
+  border-radius:10px;
+  padding:16px 8px;
+  text-align:center;
+}
+.stat strong{display:block;font-size:27px;color:#176b43}
+.stat span{font-size:13px}
+.progress{
+  height:12px;
+  background:#e1e8e3;
+  border-radius:20px;
+  overflow:hidden;
+  margin-top:15px;
+}
+.progress div{
+  height:100%;
+  background:#238451;
+  width:0%;
+}
+table{
+  width:100%;
+  border-collapse:collapse;
+  min-width:430px;
+}
+th,td{
+  padding:12px 9px;
+  border-bottom:1px solid #e8ece9;
+  text-align:left;
+  font-size:14px;
+}
+th{background:#f0f5f1}
+.table-wrap{overflow-x:auto}
+.search{margin:12px 0}
+.actions{
+  display:flex;
+  gap:10px;
+  flex-wrap:wrap;
+}
+.actions button{flex:1}
+small{color:#66756b}
+@media(max-width:500px){
+  .stats{grid-template-columns:1fr 1fr}
+  .stat:last-child{grid-column:span 2}
+}
+</style>
+</head>
+
+<body>
+
+<header>
+  <h1>🎄 Secret Santa Admin</h1>
+  <p>Boxing Day 2026 · Administrator Dashboard</p>
+</header>
+
+<main>
+
+<section id="loginSection" class="card">
+  <h2>Administrator Login</h2>
+  <p>Enter your private administrator password.</p>
+
+  <form id="loginForm">
+    <input
+      id="adminPassword"
+      type="password"
+      placeholder="Administrator password"
+      required
+      autocomplete="current-password"
+    >
+    <button class="primary" type="submit">Login</button>
+  </form>
+
+  <p id="loginMessage" class="message"></p>
+</section>
+
+<section id="dashboard" class="hidden">
+
+  <div class="card">
+    <h2>Overview</h2>
+
+    <div class="stats">
+      <div class="stat">
+        <strong id="total">38</strong>
+        <span>Total participants</span>
+      </div>
+
+      <div class="stat">
+        <strong id="registered">0</strong>
+        <span>Registered</span>
+      </div>
+
+      <div class="stat">
+        <strong id="remaining">38</strong>
+        <span>Not registered</span>
+      </div>
+    </div>
+
+    <div class="progress">
+      <div id="progressBar"></div>
+    </div>
+
+    <p id="progressText">0% completed</p>
+    <p id="drawStatus"><small>Draw status: Loading...</small></p>
+  </div>
+
+  <div class="card">
+    <h2>Registered participants and assignments</h2>
+    <p><small>This report is private. Keep it confidential.</small></p>
+
+    <input
+      class="search"
+      id="search"
+      type="search"
+      placeholder="Search participant or recipient..."
+    >
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Participant</th>
+            <th>Assigned recipient</th>
+            <th>Registration date</th>
+          </tr>
+        </thead>
+        <tbody id="registeredTable"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <div class="card">
+    <h2>Not registered yet</h2>
+    <div id="notRegistered"></div>
+  </div>
+
+  <div class="card">
+    <h2>Admin controls</h2>
+    <div class="actions">
+      <button class="secondary" onclick="loadReport()">Refresh report</button>
+      <button class="secondary" onclick="downloadCSV()">Download CSV</button>
+      <button class="danger" onclick="logout()">Logout</button>
+    </div>
+    <p id="reportMessage" class="message"></p>
+  </div>
+
+</section>
+
+</main>
+
+<script>
+const API = "https://boxing-day-secret-santa-2026-6.onrender.com";
+
+let adminToken = "";
+let reportData = null;
+
+const loginSection = document.getElementById("loginSection");
+const dashboard = document.getElementById("dashboard");
+
+document.getElementById("loginForm").addEventListener("submit", async e => {
+  e.preventDefault();
+
+  const password = document.getElementById("adminPassword").value;
+  const message = document.getElementById("loginMessage");
+
+  message.textContent = "Checking password...";
+
+  try {
+    const response = await fetch(API + "/api/admin/login", {
+      method: "POST",
+      headers: {"Content-Type":"application/json"},
+      body: JSON.stringify({password})
+    });
+
+    const data = await response.json();
+
+    if (!response.ok) {
+      throw new Error(data.error || "Login failed.");
+    }
+
+    adminToken = data.token;
+    document.getElementById("adminPassword").value = "";
+
+    loginSection.classList.add("hidden");
+    dashboard.classList.remove("hidden");
+
+    await loadReport();
+
+  } catch(error) {
+    message.textContent = error.message;
+  }
+});
+
+async function loadReport() {
+  const message = document.getElementById("reportMessage");
+  message.textContent = "Loading report...";
+
+  try {
+    const response = await fetch(API + "/api/admin/report", {
+      headers: {
+        "Authorization": "Bearer " + adminToken
+      },
+      cache: "no-store"
+    });
+
+    const data = await response.json();
+
+    if (response.status === 401) {
+      logout();
+      throw new Error("Session expired. Please log in again.");
+    }
+
+    if (!response.ok) {
+      throw new Error(data.error || "Could not load report.");
+    }
+
+    reportData = data;
+
+    document.getElementById("total").textContent = data.total;
+    document.getElementById("registered").textContent = data.registeredCount;
+    document.getElementById("remaining").textContent = data.notRegisteredCount;
+
+    const percentage = Math.round(
+      data.registeredCount / data.total * 100
+    );
+
+    document.getElementById("progressBar").style.width = percentage + "%";
+    document.getElementById("progressText").textContent =
+      percentage + "% completed";
+
+    document.getElementById("drawStatus").textContent =
+      "Draw status: " + data.drawStatus;
+
+    renderRegistered();
+    renderNotRegistered();
+
+    message.textContent = "Report updated successfully.";
+
+  } catch(error) {
+    message.textContent = error.message;
+  }
+}
+
+function renderRegistered() {
+  const query = document.getElementById("search").value.toLowerCase();
+
+  const rows = reportData.registered.filter(person =>
+    person.name.toLowerCase().includes(query) ||
+    person.assignedTo.toLowerCase().includes(query)
+  );
+
+  document.getElementById("registeredTable").innerHTML =
+    rows.map(person => `
+      <tr>
+        <td>${escapeHTML(person.name)}</td>
+        <td>${escapeHTML(person.assignedTo)}</td>
+        <td>${person.registeredAt
+          ? new Date(person.registeredAt).toLocaleString()
+          : "Unknown"}</td>
+      </tr>
+    `).join("") || "<tr><td colspan='3'>No matching participants.</td></tr>";
+}
+
+function renderNotRegistered() {
+  const list = reportData.notRegistered;
+
+  document.getElementById("notRegistered").innerHTML =
+    list.length
+      ? "<ol>" + list.map(name =>
+          "<li>" + escapeHTML(name) + "</li>"
+        ).join("") + "</ol>"
+      : "<p>Everyone has registered!</p>";
+}
+
+function escapeHTML(value) {
+  return String(value).replace(/[&<>"']/g, char => ({
+    "&":"&amp;",
+    "<":"&lt;",
+    ">":"&gt;",
+    '"':"&quot;",
+    "'":"&#39;"
+  })[char]);
+}
+
+document.getElementById("search").addEventListener("input", renderRegistered);
+
+function downloadCSV() {
+  if (!reportData) return;
+
+  const rows = [
+    ["Participant", "Assigned recipient", "Registration date"],
+    ...reportData.registered.map(person => [
+      person.name,
+      person.assignedTo,
+      person.registeredAt
+        ? new Date(person.registeredAt).toLocaleString()
+        : "Unknown"
+    ])
+  ];
+
+  const csv = rows.map(row =>
+    row.map(value =>
+      '"' + String(value).replace(/"/g, '""') + '"'
+    ).join(",")
+  ).join("\r\n");
+
+  const blob = new Blob(["\uFEFF" + csv], {
+    type: "text/csv;charset=utf-8"
+  });
+
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+
+  link.href = url;
+  link.download = "Secret-Santa-Admin-Report.csv";
+  link.click();
+
+  URL.revokeObjectURL(url);
+}
+
+async function logout() {
+  if (adminToken) {
+    try {
+      await fetch(API + "/api/admin/logout", {
+        method: "POST",
+        headers: {
+          "Authorization": "Bearer " + adminToken
+        }
+      });
+    } catch(error) {}
+  }
+
+  adminToken = "";
+  reportData = null;
+
+  dashboard.classList.add("hidden");
+  loginSection.classList.remove("hidden");
+
+  document.getElementById("loginMessage").textContent =
+    "You have logged out.";
+}
+</script>
+
+</body>
+</html>
